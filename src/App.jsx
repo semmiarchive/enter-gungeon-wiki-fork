@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Search, Heart, Menu, X, ChevronRight, ChevronDown, ArrowLeft, Crosshair, BookOpen, Sparkles, SlidersHorizontal, Github, Info, Shield, Swords, Languages } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Search, Heart, Menu, X, ChevronRight, ChevronDown, ArrowLeft, BookOpen, Info, Crosshair, Skull, Box, Users, Store, Archive, Flame } from "lucide-react";
 import { categories, categoryNames, categoryNamesEn, entries, getEntry } from "./data/gameData";
 import { NOTES_EN, OBTAIN_EN, LOCATION_EN, UNLOCK_EN, STATS_EN, TACTICS_EN, REWARDS_EN, EFFECTS_EN, SYNERGIES_EN, TYPE_EN, RARITY_EN, FLOOR_EN } from "./data/enFields";
 import { BOSS_LORE } from "./data/bossLore";
@@ -9,6 +9,17 @@ import PastsPage from "./components/PastsPage";
 import BulletPage from "./components/BulletPage";
 import { PAST_ITEM, PAST_INFO } from "./data/pasts";
 
+const CATEGORY_ICONS = { bosses: Skull, items: Box, characters: Users, merchants: Store, misc: Archive, weapons: Crosshair, curses: Flame };
+function CategoryGlyph({ id }) {
+  const Icon = CATEGORY_ICONS[id] || BookOpen;
+  return <Icon className="category-glyph" size={20} strokeWidth={1.5} aria-hidden="true" />;
+}
+
+const searchableText = e => [e.name, e.en, e.summary, e.summaryEn, categoryNames[e.category], categoryNamesEn[e.category]].filter(Boolean).join(" ").toLowerCase();
+
+const writeStore = (key, value) => {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage is optional. */ }
+};
 const readStore = (key, fallback) => {
   try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
 };
@@ -95,7 +106,10 @@ function MentionText({ text, lang, onMention }) {
 function App() {
   const [route, setRoute] = useState(window.location.hash.replace("#", "") || "/");
   const [lang, setLang] = useState(() => { const v = readStore("gungeon-lang", "ru"); return v === "en" ? "en" : "ru"; });
-  const [favorites, setFavorites] = useState(() => readStore("gungeon-favorites", []));
+  const [favorites, setFavorites] = useState(() => {
+    const saved = readStore("gungeon-favorites", []);
+    return Array.isArray(saved) ? [...new Set(saved.filter(id => typeof id === "string" && getEntry(id)))] : [];
+  });
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [filter, setFilter] = useState("Все");
@@ -104,14 +118,38 @@ function App() {
   const [dropCat, setDropCat] = useState(null);
   const [dropTab, setDropTab] = useState("chest");
   const [mention, setMention] = useState(null);
+  const searchRef = useRef(null);
+  const overlayTrigger = useRef(null);
+  const mainRef = useRef(null);
+  const activatePanel = (event, update) => { overlayTrigger.current = event.currentTarget; update(); };
+  const dismiss = () => {
+    setMention(null); setFavOpen(false); setDropCat(null); setMobileOpen(false);
+    overlayTrigger.current?.focus();
+  };
+  useEffect(() => {
+    function shortcuts(event) {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        if (dropCat) { setDropCat(null); overlayTrigger.current?.focus(); }
+        else if (favOpen || mobileOpen || mention) dismiss();
+        else if (query) { setQuery(""); searchRef.current?.focus(); }
+      }
+      const editing = event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable=true]");
+      if (event.key === "/" && !editing && !event.metaKey && !event.ctrlKey && !event.altKey && !mention) {
+        event.preventDefault(); searchRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", shortcuts);
+    return () => window.removeEventListener("keydown", shortcuts);
+  }, [dropCat, favOpen, mobileOpen, mention, query]);
 
   useEffect(() => {
     const onHash = () => { setRoute(window.location.hash.replace("#", "") || "/"); setMobileOpen(false); setFavOpen(false); setDropCat(null); setMention(null); window.scrollTo(0,0); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  useEffect(() => { localStorage.setItem("gungeon-lang", JSON.stringify(lang)); }, [lang]);
-  useEffect(() => { localStorage.setItem("gungeon-favorites", JSON.stringify(favorites)); }, [favorites]);
+  useEffect(() => { document.documentElement.lang = lang; writeStore("gungeon-lang", lang); }, [lang]);
+  useEffect(() => { writeStore("gungeon-favorites", favorites); }, [favorites]);
 
   const go = (path) => { window.location.hash = path; setMobileOpen(false); setFavOpen(false); setDropCat(null); };
   const toggleFavorite = (id) => setFavorites(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -120,13 +158,14 @@ function App() {
     const q = query.trim().toLowerCase();
     if (!q) return [];
     return visibleEntries.filter(e =>
-      `${e.name} ${e.en} ${e.summary || ""} ${e.summaryEn || ""} ${categoryNames[e.category]}`.toLowerCase().includes(q)
+      searchableText(e).includes(q)
     ).slice(0, 10);
   }, [query, visibleEntries]);
 
   const parts = route.split("/").filter(Boolean);
   const isDetail = parts.length === 2;
-  const entry = isDetail && parts[0] !== "pasts" ? getEntry(parts[1]) : null;
+  const candidate = isDetail && parts[0] !== "pasts" ? getEntry(parts[1]) : null;
+  const entry = candidate?.category === parts[0] ? candidate : null;
   const section = parts[0] || "";
   const category = categories.find(c => c.id === section);
   const currentList = category ? visibleEntries.filter(e => e.category === category.id) : [];
@@ -134,7 +173,7 @@ function App() {
     const matchFilter = filter === "Все" || e.rarity === filter || e.type === filter;
     const matchFavorite = !onlyFavorites || favorites.includes(e.id);
     const q = query.trim().toLowerCase();
-    const matchQuery = !q || `${e.name} ${e.en} ${e.summary || ""}`.toLowerCase().includes(q);
+    const matchQuery = !q || searchableText(e).includes(q);
     return matchFilter && matchFavorite && matchQuery;
   });
 
@@ -149,7 +188,9 @@ function App() {
         <button
           key={c.id}
           className={`nav-link nav-drop-btn ${section === c.id ? "active" : ""}${dropCat === c.id ? " open" : ""}`}
-          onClick={() => setDropCat(v => v === c.id ? null : c.id)}
+          aria-expanded={dropCat === c.id}
+          aria-controls={dropCat === c.id ? "nav-drop-panel" : undefined}
+          onClick={event => activatePanel(event, () => { setFavOpen(false); setDropCat(v => v === c.id ? null : c.id); })}
         >
           {catLabel(c)}<ChevronDown size={12} className="nav-drop-caret" />
         </button>
@@ -163,41 +204,43 @@ function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#wiki-content" onClick={event => { event.preventDefault(); mainRef.current?.focus(); }}>{lang === "en" ? "Skip to content" : "Перейти к содержанию"}</a>
       <div className="topline">
-        <span><span className="status-dot"/> {lang === "en" ? "PC VERSION REFERENCE" : "СПРАВОЧНИК ПО ПК-ВЕРСИИ"}</span>
-        <span className="topline-right">UNOFFICIAL WIKI <span className="topline-sep">/</span> BUILD 02</span>
+        <span>{lang === "en" ? "PC edition" : "Издание для ПК"}</span>
+        <span className="topline-right">{lang === "en" ? "Independent fan wiki" : "Неофициальная вики"}</span>
       </div>
 
       <header className="header">
         <a href="#/" className="brand">
-          <div className="brand-mark"><span>G</span><i>✦</i></div>
+          <div className="brand-mark" aria-hidden="true"><span>G</span></div>
           <div>
             <div className="brand-title">YOUR GUIDE<span>IN HELL</span></div>
             <div className="brand-sub">ENTER THE GUNGEON // FAN WIKI</div>
           </div>
         </a>
-        <nav className="desktop-nav">{nav}</nav>
+        <nav className="desktop-nav" aria-label={lang === "en" ? "Sections" : "Разделы"}>{nav}</nav>
         <div className="header-actions">
-          <label className="mode-switch" title="Language">
-            <span className={lang === "ru" ? "selected" : ""} onClick={() => setLang("ru")}>RU</span>
-            <span className={lang === "en" ? "selected" : ""} onClick={() => setLang("en")}>EN</span>
-          </label>
+          <div className="mode-switch" role="group" aria-label={lang === "en" ? "Language" : "Язык"}>
+            <button type="button" lang="ru" aria-label="Русский" aria-pressed={lang === "ru"} className={lang === "ru" ? "selected" : ""} onClick={() => setLang("ru")}>RU</button>
+            <button type="button" lang="en" aria-label="English" aria-pressed={lang === "en"} className={lang === "en" ? "selected" : ""} onClick={() => setLang("en")}>EN</button>
+          </div>
           <button
             className={`icon-btn header-fav${favOpen ? " open" : ""}${favorites.length ? " has" : ""}`}
-            onClick={() => setFavOpen(v => !v)}
+            aria-expanded={favOpen} aria-controls={favOpen ? "favorites-panel" : undefined}
+            onClick={event => activatePanel(event, () => { setFavOpen(v => !v); setDropCat(null); setMobileOpen(false); })}
             title={lang === "en" ? "Favorites" : "Избранное"}
             aria-label={lang === "en" ? "Favorites" : "Избранное"}
           >
             <Heart size={18} fill={favorites.length ? "currentColor" : "none"} />
             {favorites.length > 0 && <span className="fav-count">{favorites.length}</span>}
           </button>
-          <button className="icon-btn mobile-menu" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Menu">
+          <button className="icon-btn mobile-menu" onClick={event => activatePanel(event, () => { setMobileOpen(!mobileOpen); setDropCat(null); setFavOpen(false); })} aria-expanded={mobileOpen} aria-controls={mobileOpen ? "mobile-nav" : undefined} aria-label={lang === "en" ? (mobileOpen ? "Close menu" : "Open menu") : (mobileOpen ? "Закрыть меню" : "Открыть меню")}>
             {mobileOpen ? <X /> : <Menu />}
           </button>
         </div>
       </header>
 
-      {mobileOpen && <nav className="mobile-nav">{nav}</nav>}
+      {mobileOpen && <nav className="mobile-nav" id="mobile-nav" aria-label={lang === "en" ? "Sections" : "Разделы"}>{nav}</nav>}
 
       {dropCat && (() => {
         const c = categories.find(x => x.id === dropCat);
@@ -211,8 +254,8 @@ function App() {
         return (
           <>
             <div className="nav-drop-backdrop" onClick={() => setDropCat(null)} />
-            <div className={`nav-drop-panel${isMisc ? " nav-drop-panel-wide" : ""}`}>
-              <div className="nav-drop-head">{c.icon} {L ? (c.dropLabelEn || c.labelEn) : (c.dropLabel || c.label)}</div>
+            <div id="nav-drop-panel" className={`nav-drop-panel${isMisc ? " nav-drop-panel-wide" : ""}`}>
+              <div className="nav-drop-head"><CategoryGlyph id={c.id} /> {L ? (c.dropLabelEn || c.labelEn) : (c.dropLabel || c.label)}</div>
               {isMisc && (
                 <div className="nav-drop-tabs">
                   {MISC_GROUPS.map(g => (
@@ -268,22 +311,26 @@ function App() {
         );
       })()}
 
-      <main>
+      <main ref={mainRef} id="wiki-content" tabIndex={-1}>
         <div className="global-search-wrap">
           <div className="global-search">
             <Search size={18} />
             <input
+              ref={searchRef}
+              type="text"
+              role="searchbox"
+              aria-label={lang === "en" ? "Search the wiki" : "Поиск по справочнику"}
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder={lang === "en" ? "Find boss, gun, item..." : "Найти босса, оружие, предмет..."}
             />
-            <kbd>⌕</kbd>
-            {query && <button className="clear-search" onClick={() => setQuery("")}><X size={15} /></button>}
+            <kbd aria-hidden="true">/</kbd>
+            {query && <button type="button" className="clear-search" aria-label={lang === "en" ? "Clear search" : "Очистить поиск"} onClick={() => { setQuery(""); searchRef.current?.focus(); }}><X size={15} /></button>}
           </div>
           {query.trim() && (
             <div className="search-popover">
               <div className="search-heading">
-                {lang === "en" ? "SEARCH RESULTS" : "РЕЗУЛЬТАТЫ ПОИСКА"} <span>{searchResults.length}</span>
+                {lang === "en" ? "Search results" : "Результаты поиска"} <span>{searchResults.length}</span>
               </div>
               {searchResults.length ? searchResults.map(e => (
                 <button className="search-result" key={e.id} onClick={() => { go(`/${e.category}/${e.id}`); setQuery(""); }}>
@@ -302,17 +349,18 @@ function App() {
         </div>
 
         {entry ? (
-          <DetailPage entry={entry} favorites={favorites} onFavorite={toggleFavorite} go={go} lang={lang} onMention={setMention} />
-        ) : category && category.id === "curses" ? (
+          <DetailPage entry={entry} favorites={favorites} onFavorite={toggleFavorite} go={go} lang={lang} onMention={item => { overlayTrigger.current = document.activeElement; setMention(item); }} />
+        ) : parts.length === 1 && category?.id === "curses" ? (
           <CursesPage go={go} lang={lang} />
-        ) : section === "pasts" ? (
+        ) : section === "pasts" && parts.length <= 2 ? (
           <PastsPage go={go} lang={lang} id={isDetail ? parts[1] : null} />
-        ) : section === "bullet" ? (
+        ) : section === "bullet" && parts.length === 1 ? (
           <BulletPage go={go} lang={lang} />
-        ) : category ? (
+        ) : category && parts.length === 1 ? (
           <CatalogPage
             category={category}
             items={filteredList}
+            allItems={currentList}
             filter={filter}
             setFilter={setFilter}
             onlyFavorites={onlyFavorites}
@@ -323,7 +371,7 @@ function App() {
             go={go}
             lang={lang}
           />
-        ) : isDetail ? (
+        ) : parts.length > 0 ? (
           <NotFound go={go} lang={lang} />
         ) : (
           <HomePage go={go} favorites={favorites} lang={lang} />
@@ -331,10 +379,10 @@ function App() {
       </main>
 
       {favOpen && (
-        <div className="fav-panel">
+        <div className="fav-panel" id="favorites-panel">
           <div className="fav-panel-head">
             <b>{lang === "en" ? "Favorites" : "Избранное"}</b>
-            <button onClick={() => setFavOpen(false)}><X size={16} /></button>
+            <button type="button" aria-label={lang === "en" ? "Close favorites" : "Закрыть избранное"} onClick={dismiss}><X size={16} /></button>
           </div>
           {favEntries.length === 0 ? (
             <p className="fav-empty">{lang === "en" ? "No favorites yet." : "Пока пусто. Добавляйте сердечком на карточках."}</p>
@@ -354,8 +402,7 @@ function App() {
       {mention && (
         <>
           <div className="nav-drop-backdrop" onClick={() => setMention(null)} />
-          <div className="mention-pop" role="dialog" aria-label={t(mention, "name", lang)}
-            onClick={() => go(`/${mention.category}/${mention.id}`)}>
+          <div className="mention-pop" role="dialog" aria-label={t(mention, "name", lang)}>
             <div className="mention-pop-head">
               <span className={`detail-symbol small ${mention.accent}`}>
                 {mention.image
@@ -369,7 +416,10 @@ function App() {
               </span>
             </div>
             <p className="mention-pop-text">{t(mention, "summary", lang)}</p>
-            <span className="mention-pop-hint">{lang === "en" ? "CLICK TO OPEN FULL ENTRY" : "НАЖМИ, ЧТОБЫ ОТКРЫТЬ ПОЛНУЮ ЗАПИСЬ"}</span>
+            <div className="curse-pop-actions">
+              <a className="outline-btn" href={'#/' + mention.category + '/' + mention.id}>{lang === "en" ? "Open entry" : "Открыть запись"}</a>
+              <button type="button" autoFocus className="outline-btn" onClick={dismiss}>{lang === "en" ? "Close" : "Закрыть"}</button>
+            </div>
           </div>
         </>
       )}
@@ -391,14 +441,13 @@ function HomePage({ go, favorites, lang }) {
   return (
     <div className="home-page">
       <section className="hero">
-        <div className="hero-grid" />
         <div className="hero-copy">
-          <div className="eyebrow"><span className="eyebrow-line" /> {lang === "en" ? "FIELD RESEARCHER REFERENCE" : "ПОЛЕВОЙ СПРАВОЧНИК ИССЛЕДОВАТЕЛЯ"} <span className="eyebrow-line" /></div>
-          <h1>ENTER THE<br /><em>GUNGEON</em><span className="hero-period">.</span></h1>
+          <div className="eyebrow">{lang === "en" ? "Field guide" : "Полевой справочник"}</div>
+          <h1>Enter the<br /><em>Gungeon</em></h1>
           <p className="hero-lead">
             {lang === "en"
-              ? "Every bullet is a story. Every floor is a trial. Study the arsenal, find boss weaknesses and uncover the secrets of the Gungeon."
-              : "Каждая пуля — история. Каждый этаж — испытание. Изучи арсенал, найди слабости боссов и раскрой тайны Ганжона."}
+              ? "Weapons, bosses and items from Enter the Gungeon in one field guide."
+              : "Оружие, боссы и предметы Enter the Gungeon в одном справочнике."}
           </p>
           <div className="hero-buttons">
             <button className="primary-btn" onClick={() => go("/weapons")}>
@@ -409,30 +458,26 @@ function HomePage({ go, favorites, lang }) {
             </button>
           </div>
           <div className="hero-meta">
-            <span><i /> PC</span><span>•</span><span>{lang === "en" ? "SINGLEPLAYER" : "ОДИНОЧНОЕ"}</span><span>•</span><span>2016</span>
+            <span><i /> PC</span><span>•</span><span>{lang === "en" ? "Single-player" : "Одиночная игра"}</span><span>•</span><span>2016</span>
           </div>
         </div>
-        <div className="hero-art" aria-label="Art">
-          <div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" />
-          <div className="art-crosshair">+</div>
-          <img className="art-skull" src="images/gothic_skull_pixel.svg" alt={lang === "en" ? "Gothic skull emblem" : "Готический череп"} />
-          <div className="art-gun">▰━━━━➤</div>
-          <div className="art-label label-top">GUNGEON / 001</div>
-          <div className="art-label label-bottom">ENTER AT YOUR OWN RISK</div>
+        <div className="hero-art">
+          <img className="art-skull" src="images/gothic_skull_pixel.svg" alt="" />
+          <span className="catalog-index">{lang === "en" ? "Archive" : "Архив"} / 001</span>
         </div>
       </section>
 
       <section className="home-cats page-pad">
         <div className="section-heading">
           <div>
-            <div className="eyebrow">{lang === "en" ? "SECTIONS" : "РАЗДЕЛЫ"}</div>
-            <h2>{lang === "en" ? "CATALOG" : "КАТАЛОГ"} <em>{lang === "en" ? "ENTRIES" : "ЗАПИСЕЙ"}</em></h2>
+            <div className="eyebrow">{lang === "en" ? "Sections" : "Разделы"}</div>
+            <h2>{lang === "en" ? "Browse the archive" : "Каталог записей"}</h2>
           </div>
         </div>
         <div className="cat-grid">
           {categories.map(c => (
             <button key={c.id} className={`cat-card accent-${c.color}`} onClick={() => go(`/${c.id}`)}>
-              <span className="cat-icon">{c.icon}</span>
+              <span className="cat-icon" aria-hidden="true"><CategoryGlyph id={c.id} /></span>
               <div>
                 <b>{lang === "en" ? c.labelEn : c.label}</b>
                 <small>{lang === "en" ? (c.subtitleEn || c.subtitle) : c.subtitle}</small>
@@ -446,13 +491,13 @@ function HomePage({ go, favorites, lang }) {
       <section className="page-pad">
         <div className="section-heading">
           <div>
-            <div className="eyebrow">{lang === "en" ? "FEATURED" : "ИЗБРАННОЕ ИЗ АРХИВА"}</div>
-            <h2>{lang === "en" ? "START" : "НАЧНИ"} <em>{lang === "en" ? "HERE" : "ОТСЮДА"}</em></h2>
+            <div className="eyebrow">{lang === "en" ? "From the archive" : "Из архива"}</div>
+            <h2>{lang === "en" ? "Start here" : "С чего начать"}</h2>
           </div>
         </div>
         <div className="featured-grid">
           {featured.map(e => (
-            <EntryCard key={e.id} entry={e} onOpen={() => go(`/${e.category}/${e.id}`)} lang={lang} />
+            <EntryCard key={e.id} entry={e} lang={lang} />
           ))}
         </div>
       </section>
@@ -480,7 +525,7 @@ const CAT_BG_ART = {
   misc: ["images/Albern_Chest.webp", "images/Rat_Chest.webp"]
 };
 
-function CatalogPage({ category, items, filter, setFilter, onlyFavorites, setOnlyFavorites, favorites, onFavorite, go, lang }) {
+function CatalogPage({ category, items, allItems, filter, setFilter, onlyFavorites, setOnlyFavorites, favorites, onFavorite, go, lang }) {
   const [miscGroup, setMiscGroup] = useState("chest");
   const isMisc = category.id === "misc";
   const chestTab = isMisc && miscGroup === "chest";
@@ -491,7 +536,8 @@ function CatalogPage({ category, items, filter, setFilter, onlyFavorites, setOnl
   const shown = isMisc
     ? (isBullet || isPasts ? [] : items.filter(e => (e.group || "chest") === miscGroup))
     : items;
-  const rarities = ["Все", ...new Set(shown.map(e => e.rarity).filter(Boolean))];
+  const options = isMisc ? allItems.filter(e => (e.group || "chest") === miscGroup) : allItems;
+  const rarities = ["Все", ...new Set(options.map(e => e.rarity).filter(Boolean))];
   const fullBg = chestTab ? "images/chests_bg_hd.png"
     : statueTab ? "images/statues_bg.jpg"
     : consumableTab ? "images/consumables_bg.png"
@@ -512,13 +558,13 @@ function CatalogPage({ category, items, filter, setFilter, onlyFavorites, setOnl
       )}
       <div className="catalog-head">
         <div>
-          <div className="eyebrow">{lang === "en" ? "CATALOG" : "КАТАЛОГ"}</div>
+          <div className="eyebrow">{lang === "en" ? "Catalog" : "Каталог"}</div>
           <h1>{lang === "en" ? (category.labelEn || category.label) : category.label}</h1>
           <p>{lang === "en" ? (category.subtitleEn || category.subtitle) : category.subtitle}{!isBullet && !isPasts ? ` · ${shown.length} ${lang === "en" ? "entries" : "записей"}` : ""}</p>
         </div>
         {!isBullet && !isPasts && (
         <div className="catalog-tools">
-          <button className={`chip ${onlyFavorites ? "active" : ""}`} onClick={() => setOnlyFavorites(v => !v)}>
+          <button className={`chip ${onlyFavorites ? "active" : ""}`} aria-pressed={onlyFavorites} onClick={() => setOnlyFavorites(v => !v)}>
             <Heart size={14} /> {lang === "en" ? "Favorites" : "Избранное"}
           </button>
           <div className="filter-row">
@@ -574,7 +620,7 @@ function CatalogPage({ category, items, filter, setFilter, onlyFavorites, setOnl
               const p = PAST_INFO[id];
               const ch = getEntry(id);
               return (
-                <article key={id} className="entry-card chest-card past-entry-card" onClick={() => go(`/pasts/${id}`)}>
+                <article key={id} className="entry-card chest-card past-entry-card">
                   <div className="card-top">
                     <span className={`card-symbol ${ch?.accent || "gold"}`}>
                       {p.image ? (
@@ -590,7 +636,7 @@ function CatalogPage({ category, items, filter, setFilter, onlyFavorites, setOnl
                       ) : "☠"}
                     </span>
                   </div>
-                  <h3>{ch ? t(ch, "name", lang) : (lang === "en" ? p.bossEn : p.boss)}</h3>
+                  <h3><a className="entry-title-link" href={"#/pasts/" + id}>{ch ? t(ch, "name", lang) : (lang === "en" ? p.bossEn : p.boss)}</a></h3>
                   <p>{p.noPast ? (lang === "en" ? "No past" : "Нет прошлого") : (lang === "en" ? p.bossEn : p.boss)}</p>
                   <div className="card-foot">
                     <span>{lang === "en" ? "Past" : "Прошлое"}</span>
@@ -608,7 +654,7 @@ function CatalogPage({ category, items, filter, setFilter, onlyFavorites, setOnl
       {!isBullet && !isPasts && (shown.length === 0 ? (
         <div className="empty-state">
           <div>—</div>
-          <h3>{lang === "en" ? "NO ENTRIES" : "НЕТ ЗАПИСЕЙ"}</h3>
+          <h3>{lang === "en" ? "No entries" : "Нет записей"}</h3>
           <p>{lang === "en" ? "Try changing filters." : "Попробуйте изменить фильтры."}</p>
         </div>
       ) : (
@@ -617,7 +663,7 @@ function CatalogPage({ category, items, filter, setFilter, onlyFavorites, setOnl
             <EntryCard
               key={e.id}
               entry={e}
-              onOpen={() => go(`/${e.category}/${e.id}`)}
+
               onFavorite={() => onFavorite(e.id)}
               isFavorite={favorites.includes(e.id)}
               lang={lang}
@@ -629,12 +675,11 @@ function CatalogPage({ category, items, filter, setFilter, onlyFavorites, setOnl
   );
 }
 
-function EntryCard({ entry, onOpen, onFavorite, isFavorite, compact, lang = "ru" }) {
+function EntryCard({ entry, onFavorite, isFavorite, compact, lang = "ru" }) {
   const isChest = entry.category === "misc" && !entry.group;
   return (
     <article
       className={`entry-card ${compact ? "compact" : ""} accent-${entry.accent || "gold"}${isChest ? " chest-card" : ""}`}
-      onClick={onOpen}
     >
       <div className="card-top">
         <span className={`card-symbol ${entry.accent}`}>
@@ -658,13 +703,14 @@ function EntryCard({ entry, onOpen, onFavorite, isFavorite, compact, lang = "ru"
           <button
             className={`card-fav ${isFavorite ? "on" : ""}`}
             onClick={e => { e.stopPropagation(); onFavorite(); }}
-            aria-label="Favorite"
+            aria-pressed={isFavorite}
+            aria-label={(lang === "en" ? "Favorite: " : "Избранное: ") + t(entry, "name", lang)}
           >
             <Heart size={16} fill={isFavorite ? "currentColor" : "none"} />
           </button>
         )}
       </div>
-      <h3>{t(entry, "name", lang)}</h3>
+      <h3><a className="entry-title-link" href={"#/" + entry.category + "/" + entry.id}>{t(entry, "name", lang)}</a></h3>
 
       <p>{t(entry, "summary", lang)}</p>
       <div className="card-foot">
@@ -719,7 +765,7 @@ function DetailPage({ entry, favorites, onFavorite, go, lang, onMention }) {
               <h1>{t(entry, "name", lang)}</h1>
               {lang === "ru" && entry.en && <div className="detail-en">{entry.en}</div>}
               <p className="detail-summary">{t(entry, "summary", lang)}</p>
-              <button className={`fav-btn ${isFav ? "on" : ""}`} onClick={() => onFavorite(entry.id)}>
+              <button className={`fav-btn ${isFav ? "on" : ""}`} aria-pressed={isFav} onClick={() => onFavorite(entry.id)}>
                 <Heart size={16} fill={isFav ? "currentColor" : "none"} />
                 {isFav ? (lang === "en" ? "In favorites" : "В избранном") : (lang === "en" ? "Add to favorites" : "В избранное")}
               </button>
@@ -728,14 +774,14 @@ function DetailPage({ entry, favorites, onFavorite, go, lang, onMention }) {
 
           {(entry.description || entry.descriptionEn) && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>01</span><h2>{lang === "en" ? "DESCRIPTION" : "ОПИСАНИЕ"}</h2></div>
+              <div className="detail-section-title"><span>01</span><h2>{lang === "en" ? "Description" : "Описание"}</h2></div>
               <p><MentionText text={t(entry, "description", lang)} lang={lang} onMention={onMention} /></p>
             </section>
           )}
 
           {loreData && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>01+</span><h2>{entry.category === "bosses" ? (lang === "en" ? "BOSS LORE" : "ЛОР БОССА") : (lang === "en" ? "LORE" : "ЛОР")}</h2></div>
+              <div className="detail-section-title"><span>01+</span><h2>{entry.category === "bosses" ? (lang === "en" ? "Boss lore" : "Лор босса") : (lang === "en" ? "Lore" : "Лор")}</h2></div>
               {(lang === "en" ? loreData.loreEn || loreData.lore : loreData.lore)
                 .split("\n\n")
                 .map((p, i) => <p key={i}><MentionText text={p} lang={lang} onMention={onMention} /></p>)}
@@ -744,7 +790,7 @@ function DetailPage({ entry, favorites, onFavorite, go, lang, onMention }) {
 
           {entry.category === "characters" && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>01++</span><h2>{lang === "en" ? "PAST" : "ПРОШЛОЕ"}</h2></div>
+              <div className="detail-section-title"><span>01++</span><h2>{lang === "en" ? "Past" : "Прошлое"}</h2></div>
               <p>{lang === "en"
                 ? "Every Gungeoneer has a past — bosses from their history, defeated with the Bullet That Can Kill The Past. Open the full story, battle mechanics and rewards."
                 : "У каждого оружельца есть прошлое — боссы из его истории, которых побеждают с Пулей, убивающей прошлое. Откройте полную историю, механики боя и награды."}</p>
@@ -756,63 +802,63 @@ function DetailPage({ entry, favorites, onFavorite, go, lang, onMention }) {
 
           {tl(entry, "tactics", lang).length > 0 && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>02</span><h2>{lang === "en" ? "TACTICS" : "ТАКТИКА"}</h2></div>
+              <div className="detail-section-title"><span>02</span><h2>{lang === "en" ? "Tactics" : "Тактика"}</h2></div>
               <ul className="detail-list">{tl(entry, "tactics", lang).map((x, i) => <li key={i}><MentionText text={x} lang={lang} onMention={onMention} /></li>)}</ul>
             </section>
           )}
 
           {t(entry, "stats", lang) && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>03</span><h2>{lang === "en" ? "STATS" : "ХАРАКТЕРИСТИКИ"}</h2></div>
+              <div className="detail-section-title"><span>03</span><h2>{lang === "en" ? "Stats" : "Характеристики"}</h2></div>
               <p className="stats-block">{t(entry, "stats", lang)}</p>
             </section>
           )}
 
           {tl(entry, "effects", lang).length > 0 && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>03</span><h2>{lang === "en" ? "EFFECTS" : "ЭФФЕКТЫ"}</h2></div>
+              <div className="detail-section-title"><span>03</span><h2>{lang === "en" ? "Effects" : "Эффекты"}</h2></div>
               <ul className="detail-list">{tl(entry, "effects", lang).map((x, i) => <li key={i}><MentionText text={x} lang={lang} onMention={onMention} /></li>)}</ul>
             </section>
           )}
 
           {tl(entry, "synergies", lang).length > 0 && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>04</span><h2>{lang === "en" ? "SYNERGIES" : "СИНЕРГИИ"}</h2></div>
+              <div className="detail-section-title"><span>04</span><h2>{lang === "en" ? "Synergies" : "Синергии"}</h2></div>
               <ul className="detail-list">{tl(entry, "synergies", lang).map((x, i) => <li key={i}><MentionText text={x} lang={lang} onMention={onMention} /></li>)}</ul>
             </section>
           )}
 
           {t(entry, "obtain", lang) && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>05</span><h2>{lang === "en" ? "OBTAIN" : "ПОЛУЧЕНИЕ"}</h2></div>
+              <div className="detail-section-title"><span>05</span><h2>{lang === "en" ? "Obtain" : "Получение"}</h2></div>
               <p><MentionText text={t(entry, "obtain", lang)} lang={lang} onMention={onMention} /></p>
             </section>
           )}
 
           {t(entry, "location", lang) && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>05</span><h2>{lang === "en" ? "LOCATION" : "ЛОКАЦИЯ"}</h2></div>
+              <div className="detail-section-title"><span>05</span><h2>{lang === "en" ? "Location" : "Локация"}</h2></div>
               <p><MentionText text={t(entry, "location", lang)} lang={lang} onMention={onMention} /></p>
             </section>
           )}
 
           {tl(entry, "rewards", lang).length > 0 && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>06</span><h2>{lang === "en" ? "REWARDS" : "НАГРАДЫ"}</h2></div>
+              <div className="detail-section-title"><span>06</span><h2>{lang === "en" ? "Rewards" : "Награды"}</h2></div>
               <ul className="detail-list">{tl(entry, "rewards", lang).map((x, i) => <li key={i}><MentionText text={x} lang={lang} onMention={onMention} /></li>)}</ul>
             </section>
           )}
 
           {entry.stock && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>03</span><h2>{lang === "en" ? "STOCK" : "АССОРТИМЕНТ"}</h2></div>
+              <div className="detail-section-title"><span>03</span><h2>{lang === "en" ? "Stock" : "Ассортимент"}</h2></div>
               <p><MentionText text={entry.stock} lang={lang} onMention={onMention} /></p>
             </section>
           )}
 
           {t(entry, "unlock", lang) && (
             <section className="detail-section">
-              <div className="detail-section-title"><span>07</span><h2>{lang === "en" ? "UNLOCK" : "РАЗБЛОКИРОВКА"}</h2></div>
+              <div className="detail-section-title"><span>07</span><h2>{lang === "en" ? "Unlock" : "Разблокировка"}</h2></div>
               <p><MentionText text={t(entry, "unlock", lang)} lang={lang} onMention={onMention} /></p>
             </section>
           )}
@@ -825,7 +871,7 @@ function DetailPage({ entry, favorites, onFavorite, go, lang, onMention }) {
         <aside className="detail-aside">
           <div className="aside-panel">
             <div className="aside-heading">
-              {lang === "en" ? "OBJECT CARD" : "КАРТОЧКА ОБЪЕКТА"} <span>№ {entry.id.slice(0, 3).toUpperCase()}</span>
+              {lang === "en" ? "Object card" : "Карточка объекта"} <span>№ {entry.id.slice(0, 3).toUpperCase()}</span>
             </div>
             {rows.map(([k, v]) => (
               <div className="spec-row" key={k}><span>{k}</span><b>{v}</b></div>
@@ -833,13 +879,13 @@ function DetailPage({ entry, favorites, onFavorite, go, lang, onMention }) {
             <div className="aside-bottom">YOUR GUIDE IN HELL <span>•</span> FAN WIKI</div>
           </div>
           <div className="aside-quote">
-            <Sparkles size={18} />
+            <BookOpen size={18} aria-hidden="true" />
             <p>{lang === "en" ? "Knowledge is your best weapon. But don't forget to dodge." : "«Знание — твоё лучшее оружие. Но не забывай уклоняться.»"}</p>
-            <small>{lang === "en" ? "FIELD NOTE" : "ПОЛЕВАЯ ЗАМЕТКА"}</small>
+            <small>{lang === "en" ? "Field note" : "Полевая заметка"}</small>
           </div>
           {isPortrait && entry.image && (
             <div className="aside-art">
-              <div className="aside-heading">{lang === "en" ? "OBJECT ART" : "АРТ ОБЪЕКТА"} <span>№ {entry.id.slice(0, 3).toUpperCase()}</span></div>
+              <div className="aside-heading">{lang === "en" ? "Object art" : "Арт объекта"} <span>№ {entry.id.slice(0, 3).toUpperCase()}</span></div>
               <div className="aside-art-frame" data-symbol={entry.symbol || "✦"}>
                 <img src={entry.art || entry.image} alt={t(entry, "name", lang)} onError={(e) => { e.target.style.display = "none"; e.target.parentElement.classList.add("art-fallback"); }} />
               </div>
@@ -853,13 +899,13 @@ function DetailPage({ entry, favorites, onFavorite, go, lang, onMention }) {
         <section className="related-section">
           <div className="section-heading">
             <div>
-              <div className="eyebrow">{lang === "en" ? "CONTINUE" : "ПРОДОЛЖИТЬ ИЗУЧЕНИЕ"}</div>
-              <h2>{lang === "en" ? "RELATED" : "СВЯЗАННЫЕ"} <em>{lang === "en" ? "ENTRIES" : "ЗАПИСИ"}</em></h2>
+              <div className="eyebrow">{lang === "en" ? "Continue" : "Продолжить изучение"}</div>
+              <h2>{lang === "en" ? "Related entries" : "Связанные записи"}</h2>
             </div>
           </div>
           <div className="featured-grid">
             {related.map(e => (
-              <EntryCard key={e.id} entry={e} onOpen={() => go(`/${e.category}/${e.id}`)} compact lang={lang} />
+              <EntryCard key={e.id} entry={e} compact lang={lang} />
             ))}
           </div>
         </section>
@@ -872,9 +918,9 @@ function NotFound({ go, lang }) {
   return (
     <div className="empty-state page-pad">
       <div>?</div>
-      <h3>{lang === "en" ? "ENTRY NOT FOUND" : "ЗАПИСЬ НЕ НАЙДЕНА"}</h3>
+      <h1>{lang === "en" ? "Entry not found" : "Запись не найдена"}</h1>
       <p>{lang === "en" ? "The address is wrong or the entry does not exist." : "Адрес указан неверно или такой записи нет."}</p>
-      <button className="outline-btn" onClick={() => go("/")}>{lang === "en" ? "HOME" : "НА ГЛАВНУЮ"}</button>
+      <button className="outline-btn" onClick={() => go("/")}>{lang === "en" ? "Home" : "На главную"}</button>
     </div>
   );
 }

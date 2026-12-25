@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { CURSED_ITEMS } from "../data/cursedItems";
 
 // Точные данные с официальной вики (Enter the Gungeon Wiki — Curse).
@@ -55,13 +55,28 @@ const UP_GUNS = ["Boxing Glove +1", "Casey +2", "Excaliber +2.5", "Fightsabre +2
 export default function CursesPage({ go, lang }) {
   const L = lang === "en";
   const [pop, setPop] = useState(null);
-  const chip = (x) => (
-    <span
-      className={"chip-up" + (CURSED_ITEMS[x] ? " chip-click" : "")}
-      key={x}
-      onClick={CURSED_ITEMS[x] ? () => setPop(CURSED_ITEMS[x]) : undefined}
-    >{x}</span>
-  );
+  const triggerRef = useRef(null);
+  const closeRef = useRef(null);
+  function openPop(event, value) {
+    triggerRef.current = event.currentTarget;
+    setPop(value);
+  }
+  function closePop() {
+    setPop(null);
+    triggerRef.current?.focus();
+  }
+  useEffect(() => {
+    if (!pop) return;
+    closeRef.current?.focus();
+    function onKey(event) {
+      if (event.key === "Escape") { event.preventDefault(); closePop(); }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [pop]);
+  const chip = x => CURSED_ITEMS[x]
+    ? <button type="button" className="chip-up chip-click" key={x} onClick={event => openPop(event, CURSED_ITEMS[x])}>{x}</button>
+    : <span className="chip-up" key={x}>{x}</span>;
   const sec = (n, title) => (
     <div className="detail-section-title"><span>{n}</span><h2>{title}</h2></div>
   );
@@ -123,10 +138,10 @@ export default function CursesPage({ go, lang }) {
           : "Эти враги могут появляться в Jammed-версии. Ветераны становятся обычным делом при высоком проклятии, а Keybullet/Chance Kin — самые выгодные цели."}</p>
         <div className="curse-mob-grid">
           {MOBS.map(m => (
-            <div
+            <button type="button"
               className="curse-mob curse-mob-click"
               key={m.ru[0]}
-              onClick={() => setPop({
+              onClick={event => openPop(event, {
                 ru: mobName(m), en: L ? m.ru[0] : m.en[0],
                 type: L ? "Enemy" : "Враг", curse: null,
                 desc: L ? m.en[1] : m.wru,
@@ -138,8 +153,8 @@ export default function CursesPage({ go, lang }) {
                 <span className="curse-mob-fallback" style={{ display: "none" }}>{m.sym}</span>
               </span>
               <b>{mobName(m)}</b>
-              <p>{mobDesc(m)}</p>
-            </div>
+              <span className="curse-mob-description">{mobDesc(m)}</span>
+            </button>
           ))}
         </div>
         <p className="curse-note">{L
@@ -281,7 +296,7 @@ export default function CursesPage({ go, lang }) {
       {/* Mini popup with cursed item info (data from RU wiki) */}
       {pop && (
         <>
-          <div className="nav-drop-backdrop" onClick={() => setPop(null)} />
+          <div className="nav-drop-backdrop" onClick={closePop} />
           <div className="mention-pop curse-pop" role="dialog" aria-label={pop.ru}>
             <div className="mention-pop-head">
               <span className="detail-symbol small purple">☠</span>
@@ -304,7 +319,7 @@ export default function CursesPage({ go, lang }) {
                   {L ? "OPEN FULL PAGE ON WIKI →" : "ОТКРЫТЬ ПОЛНУЮ СТРАНИЦУ НА ВИКИ →"}
                 </a>
               )}
-              <button className="outline-btn curse-pop-close" onClick={() => setPop(null)}>
+              <button className="outline-btn curse-pop-close" ref={closeRef} onClick={closePop}>
                 {L ? "CLOSE" : "ЗАКРЫТЬ"}
               </button>
             </div>

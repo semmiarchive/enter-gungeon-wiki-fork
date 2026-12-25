@@ -149,7 +149,7 @@ export default function PastsPage({ go, lang, id }) {
                 const img = REWARD_IMG[key];
                 return (
                   <div key={i} className={"reward-row" + (open ? " open" : "")}>
-                    <button type="button" className="reward-head" onClick={() => setOpenReward(v => (v === i ? null : i))}>
+                    <button type="button" className="reward-head" disabled={!text} aria-expanded={text ? open : undefined} onClick={() => setOpenReward(v => (v === i ? null : i))}>
                       {img && (
                         <img
                           className="reward-img"
