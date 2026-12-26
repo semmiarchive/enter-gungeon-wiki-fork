@@ -1,3 +1,4 @@
+import { AccessibleArt } from "../media/accessibleArt";
 import React, { useState } from "react";
 import { ArrowLeft, ChevronRight, Heart, Swords } from "lucide-react";
 import { getEntry } from "../data/gameData";
@@ -33,7 +34,7 @@ function CraftSection({ lang }) {
       <div className="detail-section-title"><span>◆</span><h2>{L ? "THE BULLET THAT CAN KILL THE PAST" : "ПУЛЯ, УБИВАЮЩАЯ ПРОШЛОЕ"}</h2></div>
       <div className="past-craft-body">
         <div className="past-craft-frame">
-          <img className="past-craft-img" src={PAST_ITEM.image} alt={L ? PAST_ITEM.nameEn : PAST_ITEM.name} />
+          <AccessibleArt className="past-craft-img" src={PAST_ITEM.image} alt={L ? PAST_ITEM.nameEn : PAST_ITEM.name} />
         </div>
         <div>
           <p>{L ? PAST_ITEM.textEn : PAST_ITEM.text}</p>
@@ -50,7 +51,7 @@ function PastLead({ lang, go }) {
   const chip = (
     <button type="button" className="mention-chip" title={L ? "The Bullet" : "Пуля"} onClick={() => go("/bullet")}>
       {b && b.image
-        ? <img src={b.image} alt="" onError={e => { e.target.style.display = "none"; }} />
+        ? <AccessibleArt src={b.image} alt="" onError={e => { e.target.style.display = "none"; }} />
         : <span className="mention-sym">•</span>}
       <span>{L ? "The Bullet" : "Пулей"}</span>
     </button>
@@ -74,7 +75,6 @@ export default function PastsPage({ go, lang, id }) {
     const entry = getEntry(id);
     return (
       <div className="past-page page-pad">
-        <div className="pasts-bg" aria-hidden="true" style={{ background: 'linear-gradient(rgba(4,2,8,.38), rgba(4,2,8,.55)), url("images/pasts_bg.png")' }} />
         <button className="back-link" onClick={() => go("/pasts")}>
           <ArrowLeft size={16} /> {L ? "All pasts" : "Все прошлые"}
         </button>
@@ -82,7 +82,7 @@ export default function PastsPage({ go, lang, id }) {
         <div className="past-hero">
           <div className="past-portrait">
             {p.image ? (
-              <img src={p.image} alt={L ? p.bossEn : p.boss} onError={e => { e.target.style.display = "none"; }} />
+              <AccessibleArt src={p.image} alt={L ? p.bossEn : p.boss} onError={e => { e.target.style.display = "none"; }} />
             ) : <span className="past-portrait-sym">☠</span>}
           </div>
           <div className="past-hero-info">
@@ -151,7 +151,7 @@ export default function PastsPage({ go, lang, id }) {
                   <div key={i} className={"reward-row" + (open ? " open" : "")}>
                     <button type="button" className="reward-head" disabled={!text} aria-expanded={text ? open : undefined} onClick={() => setOpenReward(v => (v === i ? null : i))}>
                       {img && (
-                        <img
+                        <AccessibleArt
                           className="reward-img"
                           src={img}
                           alt=""
@@ -195,7 +195,7 @@ export default function PastsPage({ go, lang, id }) {
     return (
       <div className="empty-state page-pad">
         <div>?</div>
-        <h3>{L ? "PAST NOT FOUND" : "ПРОШЛОЕ НЕ НАЙДЕНО"}</h3>
+        <h1>{L ? "Past not found" : "Прошлое не найдено"}</h1>
         <p>{L ? "No such character past exists." : "Такого прошлого нет."}</p>
         <button className="outline-btn" onClick={() => go("/pasts")}>{L ? "ALL PASTS" : "ВСЕ ПРОШЛЫЕ"}</button>
       </div>
@@ -206,15 +206,14 @@ export default function PastsPage({ go, lang, id }) {
   const bossCount = ORDER.filter(x => PAST_INFO[x] && !PAST_INFO[x].noPast).length;
   return (
     <div className="pasts-page page-pad">
-      <div className="pasts-bg" aria-hidden="true" style={{ background: 'linear-gradient(rgba(4,2,8,.38), rgba(4,2,8,.55)), url("images/pasts_bg.png")' }} />
       <button className="back-link" onClick={() => go("/")}>
         <ArrowLeft size={16} /> {L ? "Home" : "Главная"}
       </button>
 
       <section className="pasts-hero">
         <div className="pasts-hero-main">
-          <div className="detail-badges"><span className="badge badge-accent">{L ? "GUNGEONEER LORE" : "ЛОР ОРУЖЕЛЬЦЕВ"}</span></div>
-          <h1>{L ? "PASTS OF THE GUNGEONEERS" : "ПРОШЛОЕ ОРУЖЕЛЬЦЕВ"}</h1>
+          <div className="detail-badges"><span className="badge badge-accent">{L ? "Gungeoneer lore" : "Лор оружельцев"}</span></div>
+          <h1>{L ? "Pasts of the Gungeoneers" : "Прошлое оружельцев"}</h1>
           <GothDivider />
           <PastLead lang={lang} go={go} />
           <div className="pasts-stats">
@@ -224,7 +223,7 @@ export default function PastsPage({ go, lang, id }) {
           </div>
         </div>
         <div className="pasts-hero-img-frame">
-          <img className="pasts-hero-img" src={PAST_ITEM.image} alt={L ? PAST_ITEM.nameEn : PAST_ITEM.name} />
+          <AccessibleArt className="pasts-hero-img" src={PAST_ITEM.image} alt={L ? PAST_ITEM.nameEn : PAST_ITEM.name} />
         </div>
       </section>
 
@@ -241,9 +240,9 @@ export default function PastsPage({ go, lang, id }) {
             <button key={id2} className="past-card" onClick={() => go(`/pasts/${id2}`)}>
               <span className="past-card-index">{ROMAN[i] || i + 1}</span>
               <div className="past-card-imgs">
-                <img src={entry.image} alt={L ? entry.en : entry.name} onError={e => { e.target.style.display = "none"; }} />
+                <AccessibleArt src={entry.image} alt={L ? entry.en : entry.name} onError={e => { e.target.style.display = "none"; }} />
                 <span className="past-card-arrow"><ChevronRight size={18} /></span>
-                {p.image && <img className="past-card-boss" src={p.image} alt={L ? p.bossEn : p.boss} onError={e => { e.target.style.display = "none"; }} />}
+                {p.image && <AccessibleArt className="past-card-boss" src={p.image} alt={L ? p.bossEn : p.boss} onError={e => { e.target.style.display = "none"; }} />}
               </div>
               <div className="past-card-body">
                 <div className="past-card-name">{L ? entry.en : entry.name}</div>

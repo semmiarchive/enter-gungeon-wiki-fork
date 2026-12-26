@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import { AccessibleArt } from "../media/accessibleArt";
+import AtlasDialog from "./AtlasDialog";
+import React, { useRef, useState } from "react";
 import { CURSED_ITEMS } from "../data/cursedItems";
 
 // Точные данные с официальной вики (Enter the Gungeon Wiki — Curse).
@@ -65,15 +67,6 @@ export default function CursesPage({ go, lang }) {
     setPop(null);
     triggerRef.current?.focus();
   }
-  useEffect(() => {
-    if (!pop) return;
-    closeRef.current?.focus();
-    function onKey(event) {
-      if (event.key === "Escape") { event.preventDefault(); closePop(); }
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [pop]);
   const chip = x => CURSED_ITEMS[x]
     ? <button type="button" className="chip-up chip-click" key={x} onClick={event => openPop(event, CURSED_ITEMS[x])}>{x}</button>
     : <span className="chip-up" key={x}>{x}</span>;
@@ -85,22 +78,21 @@ export default function CursesPage({ go, lang }) {
 
   return (
     <div className="curse-page page-pad cat-page cat-curses">
-      <div className="curse-bg" aria-hidden="true" style={{ background: 'linear-gradient(rgba(4,2,8,.45), rgba(4,2,8,.6)), url("images/curse_bg.jpg")' }} />
       <div className="breadcrumbs">
         <button className="crumb-btn" onClick={() => go("/")}>{L ? "← Back to catalog" : "← Назад в каталог"}</button>
       </div>
       {/* Hero */}
       <section className="curse-hero">
         <div className="curse-hero-art">
-          <img src="images/Lord_of_the_Jammed.webp" alt="Lord of the Jammed" onError={e => { e.target.style.display = "none"; }} />
+          <AccessibleArt src="images/Lord_of_the_Jammed.webp" alt="Lord of the Jammed" onError={e => { e.target.style.display = "none"; }} />
         </div>
         <div className="curse-hero-copy">
-          <div className="eyebrow"><img className="curse-eyebrow-icon" src="images/Curse_Icon.webp" alt="" /> {L ? "CURSE SYSTEM" : "СИСТЕМА ПРОКЛЯТИЯ"}</div>
-          <h1>{L ? "CURSE" : "ПРОКЛЯТИЕ"}</h1>
+          <div className="eyebrow"><AccessibleArt className="curse-eyebrow-icon" src="images/Curse_Icon.webp" alt="" /> {L ? "Game mechanic" : "Игровая механика"}</div>
+          <h1>{L ? "Curse" : "Проклятие"}</h1>
           <p className="curse-lead">
             {L
               ? "Curse is a hidden stat of every run. It is not shown on the HUD, but it changes the whole Gungeon: jammed enemies appear, mimics lurk in chests, rooms pay out less — and at 10 curse the Lord of the Jammed comes for you. In co-op the curse is shared, not tracked per character."
-              : "Проклятие — скрытая характеристика каждого забега. Оно не показывается на HUD, но меняет весь Ганжон: появляются враги Jammed, в сундуках таится мимики, комнаты платят меньше — а при 10 очках за тобой приходит Lord of the Jammed. В кооперативе проклятие общее, а не считается на каждого персонажа."}
+              : "Проклятие — скрытая характеристика каждого забега. Оно не показывается на HUD, но меняет весь Ганжон: появляются враги Jammed, в сундуках таятся мимики, комнаты платят меньше — а при 10 очках за тобой приходит Lord of the Jammed. В кооперативе проклятие общее, а не считается на каждого персонажа."}
           </p>
           <div className="curse-hero-facts">
             <div><b>10</b><span>{L ? "curse summons the Lord of the Jammed" : "очков — Lord of the Jammed"}</span></div>
@@ -144,12 +136,12 @@ export default function CursesPage({ go, lang }) {
               onClick={event => openPop(event, {
                 ru: mobName(m), en: L ? m.ru[0] : m.en[0],
                 type: L ? "Enemy" : "Враг", curse: null,
-                desc: L ? m.en[1] : m.wru,
+                desc: L ? m.en[1] : m.wru, descriptionLang: L ? "en" : "ru",
                 url: m.url,
               })}
             >
               <span className="curse-mob-img">
-                <img src={m.img} alt="" loading="lazy" onError={e => { e.target.style.display = "none"; e.target.nextSibling.style.display = "grid"; }} />
+                <AccessibleArt src={m.img} alt="" loading="lazy" onError={e => { e.target.style.display = "none"; e.target.nextSibling.style.display = "grid"; }} />
                 <span className="curse-mob-fallback" style={{ display: "none" }}>{m.sym}</span>
               </span>
               <b>{mobName(m)}</b>
@@ -166,7 +158,7 @@ export default function CursesPage({ go, lang }) {
       <section className="curse-block curse-mimic-block">
         {sec("03", L ? "MIMICS" : "МИМИКИ")}
         <div className="curse-mimic-row">
-          <div className="curse-mimic-art"><img src="images/Mimic.webp" alt="Mimic" onError={e => { e.target.style.display = "none"; }} /></div>
+          <div className="curse-mimic-art"><AccessibleArt src="images/Mimic.webp" alt="Mimic" onError={e => { e.target.style.display = "none"; }} /></div>
           <div>
             <p>{L
               ? "Mimics are chests that bite. Every point of curse adds +2.1% to the chance a chest is a mimic (base chance at 0 curse is 2.25%). At 47+ curse every single chest in the Gungeon is a mimic."
@@ -191,7 +183,7 @@ export default function CursesPage({ go, lang }) {
               ? "At 10+ curse the jam chance for enemies and bosses stays at 50%, but every other effect keeps growing linearly."
               : "При 10+ проклятии шанс Jammed у врагов и боссов остаётся 50%, но все остальные эффекты продолжают расти линейно."}</p>
           </div>
-          <div className="curse-lotj-art"><img src="images/Lord_of_the_Jammed.webp" alt="Lord of the Jammed" onError={e => { e.target.style.display = "none"; }} /></div>
+          <div className="curse-lotj-art"><AccessibleArt src="images/Lord_of_the_Jammed.webp" alt="Lord of the Jammed" onError={e => { e.target.style.display = "none"; }} /></div>
         </div>
       </section>
 
@@ -296,8 +288,7 @@ export default function CursesPage({ go, lang }) {
       {/* Mini popup with cursed item info (data from RU wiki) */}
       {pop && (
         <>
-          <div className="nav-drop-backdrop" onClick={closePop} />
-          <div className="mention-pop curse-pop" role="dialog" aria-label={pop.ru}>
+          <AtlasDialog onClose={closePop} className="mention-pop curse-pop" aria-label={pop.ru}>
             <div className="mention-pop-head">
               <span className="detail-symbol small purple">☠</span>
               <span className="mention-pop-title">
@@ -308,7 +299,7 @@ export default function CursesPage({ go, lang }) {
             {pop.curse != null && (
               <div className="curse-pop-curse">{L ? `CURSE ${pop.curse}` : `ПРОКЛЯТИЕ ${pop.curse}`}</div>
             )}
-            <p className="mention-pop-text curse-pop-text">{pop.desc}</p>
+            <p lang={pop.descriptionLang||"ru"} className="mention-pop-text curse-pop-text">{pop.desc}</p>
             <div className="curse-pop-actions">
               {pop.site ? (
                 <button className="outline-btn curse-pop-btn" onClick={() => { go(`/${pop.site}`); setPop(null); }}>
@@ -324,7 +315,7 @@ export default function CursesPage({ go, lang }) {
               </button>
             </div>
             <div className="curse-pop-src">{L ? "Source: Enter the Gungeon Wiki (RU)" : "Источник: Enter the Gungeon Wiki (RU)"}</div>
-          </div>
+          </AtlasDialog>
         </>
       )}
     </div>

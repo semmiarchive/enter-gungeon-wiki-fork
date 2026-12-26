@@ -1,0 +1,27 @@
+/* Art is self-contained; no global resets, layout JS or effects on gameplay media. */
+.atlas-glyph { display: block; flex-shrink: 0; }
+.atlas-exhibit {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 48 / 29;
+  background: #252520;
+}
+.atlas-exhibit__inlay { opacity: .63; }
+@media (prefers-reduced-motion: no-preference) {
+  /* No opaque loading phase: this also stays legible when animations are paused. */
+  [data-route-enter] { animation: atlas-page-arrive 170ms ease-out both; }
+  .atlas-exhibit__specimen { animation: atlas-seat 340ms cubic-bezier(.2,.6,.25,1) both; }
+  .atlas-exhibit__inlay { transition: opacity 140ms ease-out; }
+  :where(figure, a, button):focus-within .atlas-exhibit__inlay { opacity: 1; }
+  @media (hover: hover) {
+    :where(figure, a, button):hover .atlas-exhibit__inlay { opacity: 1; }
+  }
+  @keyframes atlas-page-arrive { from { opacity: .92; } to { opacity: 1; } }
+  @keyframes atlas-seat { from { transform: translateY(3px); } to { transform: translateY(0); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-route-enter], .atlas-exhibit__specimen, .atlas-exhibit__inlay {
+    animation: none; transition: none;
+  }
+}

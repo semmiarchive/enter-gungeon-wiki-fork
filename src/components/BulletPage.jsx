@@ -1,3 +1,4 @@
+import { AccessibleArt } from "../media/accessibleArt";
 import React from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { getEntry } from "../data/gameData";
@@ -9,20 +10,19 @@ export default function BulletPage({ go, lang }) {
 
   return (
     <div className="pasts-page page-pad">
-      <div className="pasts-bg" aria-hidden="true" style={{ background: 'linear-gradient(rgba(4,2,8,.35), rgba(4,2,8,.52)), url("images/past_bullet_hero.png")' }} />
       <button className="back-link" onClick={() => go("/")}>
         <ArrowLeft size={16} /> {L ? "Home" : "Главная"}
       </button>
 
       <section className="pasts-hero">
         <div className="pasts-hero-main">
-          <div className="detail-badges"><span className="badge badge-accent">{L ? "ITEM LORE" : "ЛОРЕ ПРЕДМЕТА"}</span></div>
+          <div className="detail-badges"><span className="badge badge-accent">{L ? "Item lore" : "Лор предмета"}</span></div>
           <h1>{L ? PAST_ITEM.nameEn : PAST_ITEM.name}</h1>
           <p className="bullet-lead">{L ? PAST_ITEM.textEn : PAST_ITEM.text}</p>
           <p className="past-craft-notes">{L ? PAST_ITEM.notesEn : PAST_ITEM.notes}</p>
         </div>
         <div className="pasts-hero-img-frame">
-          <img className="pasts-hero-img" src={PAST_ITEM.image} alt={L ? PAST_ITEM.nameEn : PAST_ITEM.name} />
+          <AccessibleArt className="pasts-hero-img" src={PAST_ITEM.image} alt={L ? PAST_ITEM.nameEn : PAST_ITEM.name} />
         </div>
       </section>
 
@@ -34,7 +34,7 @@ export default function BulletPage({ go, lang }) {
         <div className="comp-grid">
           {PAST_COMPONENTS.map(c => (
             <div key={c.id} className="comp-card">
-              <img src={c.image} alt={L ? c.nameEn : c.name} onError={e => { e.target.style.display = "none"; }} />
+              <AccessibleArt src={c.image} alt={L ? c.nameEn : c.name} onError={e => { e.target.style.display = "none"; }} />
               <div className="comp-card-body">
                 <h3>{L ? c.nameEn : c.name}</h3>
                 <p>{L ? c.textEn : c.text}</p>
